@@ -1,0 +1,5 @@
+adminUser: testUser
+adminPassword: testPassword
+host: localhost
+adminPort: 5432
+

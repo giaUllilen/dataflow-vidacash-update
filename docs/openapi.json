@@ -1,0 +1,576 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Vidacash Dataflow Update API",
+    "description": "API para gestionar y ejecutar el pipeline de actualización de pólizas Vidacash mediante Google Cloud Dataflow. Este servicio sincroniza el estado de pólizas entre BigQuery y PostgreSQL, actualizando automáticamente los estados de pólizas vigentes en PostgreSQL cuando han sido anuladas, canceladas, terminadas o caducadas en BigQuery.",
+    "version": "0.1.0",
+    "contact": {
+      "name": "Interseguro",
+      "email": "soporte@interseguro.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.interseguro.com/dataflow/v1",
+      "description": "Servidor de Producción"
+    },
+    {
+      "url": "https://api-dev.interseguro.com/dataflow/v1",
+      "description": "Servidor de Desarrollo"
+    },
+    {
+      "url": "http://localhost:8080/api/v1",
+      "description": "Servidor Local"
+    }
+  ],
+  "paths": {
+    "/pipeline/vidacash-update": {
+      "post": {
+        "summary": "Ejecutar Pipeline de Actualización Vidacash",
+        "description": "Inicia la ejecución del pipeline de Dataflow que actualiza el estado de las pólizas Vidacash desde BigQuery a PostgreSQL",
+        "operationId": "executePipeline",
+        "tags": ["Pipeline"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pipeline ejecutado exitosamente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno del servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pipeline/jobs/{jobId}": {
+      "get": {
+        "summary": "Obtener Estado del Job",
+        "description": "Consulta el estado actual de un job de Dataflow en ejecución o finalizado",
+        "operationId": "getJobStatus",
+        "tags": ["Pipeline"],
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "description": "ID único del job de Dataflow",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado del job obtenido exitosamente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job no encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pipeline/jobs": {
+      "get": {
+        "summary": "Listar Jobs",
+        "description": "Obtiene la lista de jobs de Dataflow ejecutados",
+        "operationId": "listJobs",
+        "tags": ["Pipeline"],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Número máximo de resultados a retornar",
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filtrar por estado del job",
+            "schema": {
+              "type": "string",
+              "enum": ["RUNNING", "DONE", "FAILED", "CANCELLED"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de jobs obtenida exitosamente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/JobStatus"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "Número total de jobs"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/polizas/{numeroPoliza}": {
+      "get": {
+        "summary": "Consultar Póliza",
+        "description": "Obtiene la información de una póliza específica desde PostgreSQL",
+        "operationId": "getPoliza",
+        "tags": ["Polizas"],
+        "parameters": [
+          {
+            "name": "numeroPoliza",
+            "in": "path",
+            "required": true,
+            "description": "Número de póliza",
+            "schema": {
+              "type": "string",
+              "example": "07800005473"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Póliza encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poliza"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Póliza no encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/polizas/{numeroPoliza}/historico": {
+      "get": {
+        "summary": "Consultar Histórico de Póliza",
+        "description": "Obtiene el historial de cambios de estado de una póliza",
+        "operationId": "getPolizaHistorico",
+        "tags": ["Polizas"],
+        "parameters": [
+          {
+            "name": "numeroPoliza",
+            "in": "path",
+            "required": true,
+            "description": "Número de póliza",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Histórico obtenido exitosamente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PolizaHistorico"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health Check",
+        "description": "Verifica el estado de salud del servicio",
+        "operationId": "healthCheck",
+        "tags": ["System"],
+        "responses": {
+          "200": {
+            "description": "Servicio saludable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthCheck"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PipelineRequest": {
+        "type": "object",
+        "required": ["environment"],
+        "properties": {
+          "environment": {
+            "type": "string",
+            "enum": ["local", "development", "production"],
+            "description": "Ambiente de ejecución del pipeline"
+          },
+          "jobName": {
+            "type": "string",
+            "description": "Nombre personalizado para el job",
+            "example": "job-vidacash-update-manual-001"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string",
+                "description": "ID del proyecto GCP",
+                "example": "interseguro-vida"
+              },
+              "region": {
+                "type": "string",
+                "description": "Región de GCP",
+                "default": "us-east4"
+              },
+              "stagingLocation": {
+                "type": "string",
+                "description": "Ubicación de staging en GCS",
+                "example": "gs://dataflow-vida/is-dataflow-vidacash-update/staging/"
+              },
+              "tempLocation": {
+                "type": "string",
+                "description": "Ubicación temporal en GCS",
+                "example": "gs://dataflow-vida/is-dataflow-vidacash-update/temp/"
+              }
+            }
+          }
+        }
+      },
+      "PipelineResponse": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "description": "ID único del job de Dataflow"
+          },
+          "jobName": {
+            "type": "string",
+            "description": "Nombre del job"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["RUNNING", "PENDING"],
+            "description": "Estado inicial del job"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora de creación del job"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "ID del proyecto GCP"
+          },
+          "region": {
+            "type": "string",
+            "description": "Región donde se ejecuta el job"
+          }
+        }
+      },
+      "JobStatus": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "description": "ID único del job"
+          },
+          "jobName": {
+            "type": "string",
+            "description": "Nombre del job"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["RUNNING", "DONE", "FAILED", "CANCELLED", "PENDING"],
+            "description": "Estado actual del job"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha de creación"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha de inicio"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha de finalización"
+          },
+          "duration": {
+            "type": "string",
+            "description": "Duración del job",
+            "example": "00:15:30"
+          },
+          "metrics": {
+            "type": "object",
+            "properties": {
+              "polizasProcessed": {
+                "type": "integer",
+                "description": "Número de pólizas procesadas"
+              },
+              "polizasUpdated": {
+                "type": "integer",
+                "description": "Número de pólizas actualizadas"
+              },
+              "errors": {
+                "type": "integer",
+                "description": "Número de errores"
+              }
+            }
+          }
+        }
+      },
+      "Poliza": {
+        "type": "object",
+        "required": ["numeroPoliza", "estado"],
+        "properties": {
+          "numeroPoliza": {
+            "type": "string",
+            "description": "Número único de la póliza",
+            "example": "07800005473"
+          },
+          "estado": {
+            "type": "integer",
+            "description": "Estado de la póliza (código numérico)",
+            "enum": [0, 1, 2, 3, 4, 5, 6, 7]
+          },
+          "estadoDescripcion": {
+            "type": "string",
+            "description": "Descripción del estado",
+            "enum": [
+              "NO_COMPLETADO",
+              "VENDIDO",
+              "PENDIENTE",
+              "VIGENTE",
+              "CANCELADA",
+              "TERMINADO",
+              "ANULADO",
+              "CADUCADA"
+            ]
+          },
+          "idGrupoProducto": {
+            "type": "string",
+            "description": "ID del grupo de producto",
+            "example": "01"
+          },
+          "idProducto": {
+            "type": "string",
+            "description": "ID del producto",
+            "example": "VIDACASH"
+          }
+        }
+      },
+      "PolizaHistorico": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ID único del registro histórico"
+          },
+          "numeroPoliza": {
+            "type": "string",
+            "description": "Número de póliza"
+          },
+          "estadoAnterior": {
+            "type": "integer",
+            "description": "Estado anterior de la póliza"
+          },
+          "estadoNuevo": {
+            "type": "integer",
+            "description": "Estado nuevo de la póliza"
+          },
+          "fechaCambio": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora del cambio de estado"
+          }
+        }
+      },
+      "EstadoPoliza": {
+        "type": "object",
+        "description": "Mapeo de estados de póliza",
+        "properties": {
+          "codigo": {
+            "type": "integer",
+            "description": "Código numérico del estado"
+          },
+          "descripcion": {
+            "type": "string",
+            "description": "Descripción del estado"
+          }
+        },
+        "example": {
+          "codigo": 3,
+          "descripcion": "VIGENTE"
+        }
+      },
+      "HealthCheck": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["UP", "DOWN"],
+            "description": "Estado del servicio"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Timestamp del check"
+          },
+          "services": {
+            "type": "object",
+            "properties": {
+              "bigquery": {
+                "type": "string",
+                "enum": ["UP", "DOWN"]
+              },
+              "postgresql": {
+                "type": "string",
+                "enum": ["UP", "DOWN"]
+              },
+              "dataflow": {
+                "type": "string",
+                "enum": ["UP", "DOWN"]
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Código de error"
+          },
+          "message": {
+            "type": "string",
+            "description": "Mensaje de error"
+          },
+          "details": {
+            "type": "string",
+            "description": "Detalles adicionales del error"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Timestamp del error"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Token JWT para autenticación"
+      },
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "API Key para autenticación"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {
+      "apiKey": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Pipeline",
+      "description": "Operaciones relacionadas con la ejecución del pipeline de Dataflow"
+    },
+    {
+      "name": "Polizas",
+      "description": "Operaciones de consulta de pólizas"
+    },
+    {
+      "name": "System",
+      "description": "Operaciones del sistema"
+    }
+  ]
+}
+

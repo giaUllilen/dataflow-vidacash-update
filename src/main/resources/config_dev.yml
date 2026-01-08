@@ -1,0 +1,4 @@
+adminPassword: 2222
+adminPort: 3552
+adminUser: admin
+host: localhost
